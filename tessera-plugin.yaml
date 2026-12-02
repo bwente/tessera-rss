@@ -34,6 +34,7 @@ tiles:
     preview: { title: "{title}" }
     options:
       - { id: feeds, kind: text, multiple: 8, label: feeds, hint: feeds_hint }
+      - { id: roll, kind: toggle, default: false, label: roll, hint: roll_hint }
 
   # A feed Home Assistant reads: a Feedparser sensor (its stories in the attribute `entries`) or a Feed Reader event
   # entity (only its newest story, in `title`, and the moment of it as the state).
@@ -58,6 +59,8 @@ tiles:
       p4: { path: "entries[4].published", as: epoch }
       p5: { path: "entries[5].published", as: epoch }
     example: tile_entity_example
+    options:
+      - { id: roll, kind: toggle, default: false, label: roll, hint: roll_hint }
     preview: { title: "{name}", value: "{t0}" }
 
 fetch:

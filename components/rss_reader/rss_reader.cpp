@@ -83,16 +83,34 @@ class StoriesTile : public tessera::Tile {
     gap_ = ui::px(ui::large() ? 8 : 5);
     title_h_ = ui::line_height(Font::TITLE);
     meta_h_ = ui::line_height(Font::BODY);
+    // Roll: every headline on one line, and one too long for it rolls by, as Tessera's own media titles do.
+    roll_ = c.options["roll"] | false;
     // A wide tile gives each headline one line, a narrow one up to two.
-    max_lines_ = width_ >= ui::px(360) ? 1 : 2;
+    max_lines_ = roll_ || width_ >= ui::px(360) ? 1 : 2;
     // One story alone when two of the tallest rows do not fit; then its headline gets every line the tile has.
-    if ((height_ + gap_) / (max_lines_ * title_h_ + meta_h_ + gap_) < 2)
+    if (!roll_ && (height_ + gap_) / (max_lines_ * title_h_ + meta_h_ + gap_) < 2)
       max_lines_ = std::max(1, std::min(5, (height_ - meta_h_) / title_h_));
     // As many rows as fit when every headline takes one line.
     rows_ = std::max(1, std::min(kMaxRows, (height_ + gap_) / (title_h_ + meta_h_ + gap_)));
     for (int i = 0; i < rows_; ++i) {
       Row &r = row_[i];
       r.title = ui::text(c.parent, Font::TITLE, theme::INK);
+      // LVGL's own circular scroll: it rolls only a text wider than its label, and the core cuts it with dots on a
+      // still glass (e-paper).
+      if (roll_) {
+        // A pause to read the start before it rolls, and again each round, at the pace of Tessera's media titles.
+        static const lv_anim_t timing = []() {
+          lv_anim_t a;
+          lv_anim_init(&a);
+          lv_anim_set_delay(&a, 1400);
+          lv_anim_set_repeat_delay(&a, 1800);
+          lv_anim_set_repeat_count(&a, LV_ANIM_REPEAT_INFINITE);
+          return a;
+        }();
+        lv_obj_set_style_anim(r.title, &timing, 0);
+        lv_obj_set_style_anim_duration(r.title, lv_anim_speed(ui::px(24)), 0);
+        lv_label_set_long_mode(r.title, LV_LABEL_LONG_MODE_SCROLL_CIRCULAR);
+      }
       r.meta = ui::label(c.parent, Font::BODY, theme::MUTED);
       lv_obj_set_width(r.meta, width_);
       place(r, 0, 1);
@@ -116,7 +134,7 @@ class StoriesTile : public tessera::Tile {
       const size_t at = start_ + i;
       int lines = 0;
       if (at < count) {
-        lines = std::min(max_lines_, measure(stories_[at]));
+        lines = roll_ ? 1 : std::min(max_lines_, measure(stories_[at]));
         // The first story always shows, over the lines the tile has; a later one only when it fits whole.
         if (i == 0) lines = std::max(1, std::min(lines, (height_ - meta_h_) / title_h_));
         else if (y + lines * title_h_ + meta_h_ > height_) lines = 0;
@@ -218,7 +236,7 @@ class StoriesTile : public tessera::Tile {
   const tessera::Plugin *plugin_;
   int width_ = 0, height_ = 0, gap_ = 0, title_h_ = 0, meta_h_ = 0, rows_ = 1, max_lines_ = 2;
   size_t start_ = 0, shown_ = 0;
-  bool stale_ = false;
+  bool stale_ = false, roll_ = false;
   Row row_[kMaxRows];
   lv_obj_t *message_{};
   tessera::List<Story> stories_;

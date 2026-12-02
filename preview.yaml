@@ -25,9 +25,11 @@ tiles:
         - { title: Night market returns to Market Square, src: "https://feeds.harborview-times.com/rss/top.xml", at: "{epoch-1d}" }
         - { title: Bridge repairs to finish in spring, src: "https://rss.lakeside-courier.org/news.xml", at: "{epoch-2d}" }
 
-  # A Feedparser sensor in Home Assistant, its stories not in order: the tile sorts them, newest first.
+  # A Feedparser sensor in Home Assistant, its stories not in order: the tile sorts them, newest first. Roll is on:
+  # each headline on one line, a long one rolling by.
   - tile: entity
     name: Gazette
+    options: { roll: true }
     entity: sensor.northfield_gazette
     # The same rows as above: three sizes leave room on the bench's pages for the tiles below.
     sizes: [1x1, 2x2, 1x3]
