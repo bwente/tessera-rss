@@ -105,6 +105,9 @@ script you add to Home Assistant once, because Tessera sends a plugin no text lo
 script answers the summary in short pieces and the popup puts them together (up to about 480 letters). On the
 Headlines tile, a tap shows the next story: summaries need a feed Home Assistant reads.
 
+The popup closes on a tap, or by itself once there was time to read it: 15 to 45 seconds after the summary
+came, longer for a longer one.
+
 Add the script in **Settings → Automations & scenes → Scripts → Add script → Edit in YAML**, and save it with the id
 `rss_reader_summary`:
 

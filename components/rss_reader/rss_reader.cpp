@@ -427,6 +427,16 @@ class StoryPopup : public tessera::Popup {
     if (!(message["ok"] | false)) show_summary(plugin_->text("summary_missing"), theme::MUTED);
     else if (text.empty()) show_summary(plugin_->text("summary_none"), theme::MUTED);
     else show_summary(text, theme::INK_SOFT);
+    // Time to read it from now: 15 s, and a second more for every 15 letters, up to 45 s.
+    stay_ms_ = std::clamp<uint32_t>(15000 + text.size() * 1000 / 15, 15000, 45000);
+    since_ms_ = 0;
+  }
+
+  // It closes by itself when nobody does, so it never stays over the screen the panel went back to: the reading time
+  // after the summary came, or 20 s while it waits for one.
+  void on_interval(uint32_t now_ms) override {
+    if (!since_ms_) since_ms_ = now_ms ? now_ms : 1;
+    else if (now_ms - since_ms_ >= stay_ms_) tessera::close_popup(plugin_);
   }
 
   void on_theme() override {
@@ -465,6 +475,7 @@ class StoryPopup : public tessera::Popup {
   char meta_text_[112];
   int width_ = 0, height_ = 0, meta_y_ = 0, summary_y_ = 0;
   theme::Role summary_role_ = theme::MUTED;
+  uint32_t since_ms_ = 0, stay_ms_ = 20000;
   lv_obj_t *title_{}, *meta_{}, *summary_{};
 };
 
