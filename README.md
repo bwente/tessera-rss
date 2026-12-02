@@ -15,7 +15,7 @@ came from. Two tiles:
 
 1. Add the plugin to a screen in Tessera. The screen builds once.
 2. In Layout, place **Headlines** from the library's Plugins group.
-3. In the inspector, add the address of a feed under **Feeds**, such as `https://feeds.bbci.co.uk/news/rss.xml`. Add
+3. In the inspector, add the address of a feed under **Feeds**, such as `https://feeds.npr.org/1001/rss.xml`. Add
    up to eight; their stories show together, newest first.
 4. For a feed Home Assistant reads, place **Headlines from Home Assistant** instead and choose its sensor or event
    entity. [Using feeds from Home Assistant](#using-feeds-from-home-assistant) says how to set one up.
@@ -32,8 +32,12 @@ came from. Two tiles:
 
 - Headlines are cut at 48 bytes (about 45 letters): Tessera sends a plugin no longer texts. For the whole story, add a
   Template tile beside it ([Read the full story](#read-the-full-story-on-a-template-tile)).
-- The Headlines tile keeps the newest 12 stories of all its feeds together. rss2json's free use gives at most 10
+- The Headlines tile keeps the newest 12 stories of all its feeds together. rss2json's free use usually gives 10
   stories per feed.
+- Very long feeds do not work on the Headlines tile: rss2json sends the whole feed, and Tessera takes at most 64 KB of
+  it. BBC News's top stories feed is one (100 stories, about 80 KB); the tile then says "No headlines right now". Most
+  news feeds (NYT, NPR, the Guardian, Ars Technica, Hacker News) send 10 stories and work. For a long feed, use a
+  Feedparser sensor in Home Assistant with `show_topn` and the **Headlines from Home Assistant** tile instead.
 - The tile from Home Assistant shows the first six stories of a Feedparser sensor, sorted newest first. Feedparser
   keeps the feed's own order, which is not always newest first.
 - The age needs a time the app can read: rss2json's, or Feedparser's with the date format below. A story without one

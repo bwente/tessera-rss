@@ -19,7 +19,7 @@
     "tile_headlines": "Headlines",
     "tile_headlines_example": "The newest stories of your feeds",
     "feeds": "Feeds",
-    "feeds_hint": "The address of an RSS or Atom feed, such as https://feeds.bbci.co.uk/news/rss.xml. Up to eight; their stories show together, newest first.",
+    "feeds_hint": "The address of an RSS or Atom feed, such as https://feeds.npr.org/1001/rss.xml. Up to eight; their stories show together, newest first.",
     "tile_entity": "Headlines from Home Assistant",
     "tile_entity_example": "The newest stories of a feed sensor"
   }
