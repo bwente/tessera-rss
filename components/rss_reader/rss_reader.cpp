@@ -83,11 +83,14 @@ class StoriesTile : public tessera::Tile {
     width_ = c.width;
     height_ = c.height;
     gap_ = ui::px(ui::large() ? 8 : 5);
-    title_h_ = ui::line_height(Font::TITLE);
+    // A slideshow's one story in the large words of a card when three lines of them fit, else in a card's name.
+    font_ = Font::TITLE;
     meta_h_ = ui::line_height(Font::BODY);
     // Slideshow: one story at a time over the whole tile, the next every few seconds.
     slideshow_ = !strcmp(c.options["style"] | "list", "slideshow");
     every_ = std::max(3, std::min(120, static_cast<int>(c.options["every"] | 10)));
+    if (slideshow_ && (height_ - meta_h_) / ui::line_height(Font::HEADLINE) >= 3) font_ = Font::HEADLINE;
+    title_h_ = ui::line_height(font_);
     // Roll: every headline on one line, and one too long for it rolls by, as Tessera's own media titles do.
     roll_ = !slideshow_ && (c.options["roll"] | false);
     // A wide tile gives each headline one line, a narrow one up to two.
@@ -99,7 +102,7 @@ class StoriesTile : public tessera::Tile {
     rows_ = slideshow_ ? 1 : std::max(1, std::min(kMaxRows, (height_ + gap_) / (title_h_ + meta_h_ + gap_)));
     for (int i = 0; i < rows_; ++i) {
       Row &r = row_[i];
-      r.title = ui::text(c.parent, Font::TITLE, theme::INK);
+      r.title = ui::text(c.parent, font_, theme::INK);
       // LVGL's own circular scroll: it rolls only a text wider than its label, and the core cuts it with dots on a
       // still glass (e-paper).
       if (roll_) {
@@ -158,6 +161,8 @@ class StoriesTile : public tessera::Tile {
         break;
       }
       const Story &s = stories_[at];
+      // A slideshow's story stands in the middle of the tile.
+      if (slideshow_) y = std::max(0, (height_ - lines * title_h_ - meta_h_) / 2);
       place(r, y, lines);
       // A new story on a slide comes in softly: LVGL's own fade of the two labels, as a page's parts fade in.
       if (slideshow_ && fade_) {
@@ -264,7 +269,7 @@ class StoriesTile : public tessera::Tile {
   // How many lines a story's headline takes at the tile's width, measured once.
   int measure(Story &s) const {
     if (!s.lines) {
-      const lv_font_t *face = ui::font(Font::TITLE);
+      const lv_font_t *face = ui::font(font_);
       s.lines = 1;
       if (face) {
         lv_point_t size;
@@ -279,6 +284,7 @@ class StoriesTile : public tessera::Tile {
   int width_ = 0, height_ = 0, gap_ = 0, title_h_ = 0, meta_h_ = 0, rows_ = 1, max_lines_ = 2;
   size_t start_ = 0, shown_ = 0;
   bool stale_ = false, roll_ = false, slideshow_ = false, fade_ = false;
+  Font font_ = Font::TITLE;
   int every_ = 10;
   uint32_t shown_at_ = 0;
   Row row_[kMaxRows];

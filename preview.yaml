@@ -101,4 +101,4 @@ states:
 commands:
   # The README's script: the summary of the story asked for, in pieces of 12 letters.
   "call_service:script.rss_reader_summary":
-    parts: ["The sourdoug", "h took first", " prize at th", "e county fai", "r, beating t", "hirty bakeri", "es from acro", "ss the regio", "n. The baker", "y opened in ", "the old stat", "ion hall fiv", "e years ago."]
+    parts: ["The library ", "stays open u", "ntil six on ", "Saturdays an", "d from noon ", "to four on S", "undays throu", "gh March, wi", "th study roo", "ms to book o", "nline."]
