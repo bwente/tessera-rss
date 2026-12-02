@@ -87,7 +87,7 @@ sensor:
 
 ### Best practices
 
-- **Use this date format.** `%Y-%m-%dT%H:%M:%S%:z` gives `2026-12-01T22:56:18+00:00`, which the tile reads as a time with its zone, so "2 h ago" is right wherever you are. A format without a zone, such as `%Y-%m-%d %H:%M:%S`, leaves the tile to guess the zone: it reads such a time in Home Assistant's zone, and a story that then seems to come from the future shows no age.
+- **Use this date format.** `%Y-%m-%dT%H:%M:%S%:z` gives `2026-12-01T22:56:18+00:00`, which the tile reads as a time with its zone, so "2 h ago" is right wherever you are. A format without a zone, such as `%Y-%m-%d %H:%M:%S`, is read as UTC, which is what Feedparser writes unless `local_time` is on. With `local_time: true`, keep the zone in the format, or the ages are off by your distance from UTC.
 - **Keep only the fields you show.** `inclusions` with `title`, `link`, `published` and `summary` keeps the sensor small. Leave out `content` and `image`: they make every story much larger and the tile does not use them. Leave out `summary` too if you don't plan a Template tile.
 - **Keep the list short.** `show_topn: 8` is plenty for a screen. The tile shows up to six stories.
 - **Don't poll too often.** News sites update every few minutes, but a wall screen doesn't need that. 15 to 60 minutes is kind to the publisher and to your Home Assistant.

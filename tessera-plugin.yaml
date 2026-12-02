@@ -52,12 +52,12 @@ tiles:
       t3: "entries[3].title"
       t4: "entries[4].title"
       t5: "entries[5].title"
-      p0: { path: "entries[0].published", as: epoch }
-      p1: { path: "entries[1].published", as: epoch }
-      p2: { path: "entries[2].published", as: epoch }
-      p3: { path: "entries[3].published", as: epoch }
-      p4: { path: "entries[4].published", as: epoch }
-      p5: { path: "entries[5].published", as: epoch }
+      p0: { path: "entries[0].published", as: epoch, tz: UTC }
+      p1: { path: "entries[1].published", as: epoch, tz: UTC }
+      p2: { path: "entries[2].published", as: epoch, tz: UTC }
+      p3: { path: "entries[3].published", as: epoch, tz: UTC }
+      p4: { path: "entries[4].published", as: epoch, tz: UTC }
+      p5: { path: "entries[5].published", as: epoch, tz: UTC }
     example: tile_entity_example
     options:
       - { id: roll, kind: toggle, default: false, label: roll, hint: roll_hint }
