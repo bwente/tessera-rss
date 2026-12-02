@@ -1,6 +1,7 @@
 #include "rss_reader.h"
 #include <algorithm>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <string>
 
@@ -64,7 +65,7 @@ static void copy_text(char *to, size_t size, const char *from) {
 
 // One story: its headline (at most 48 bytes, as the app cuts it), where it came from, and when it was published.
 struct Story {
-  char title[52];
+  char title[164];  // 48 bytes from a feed or an attribute, up to 160 from a text sensor's state
   char source[52];
   uint32_t at;
   int lines;  // Lines its headline takes at the tile's width; 0 until measured.
@@ -196,6 +197,9 @@ class StoriesTile : public tessera::Tile {
   // How long ago, in the screen's words; "" without a time or a clock.
   std::string age(uint32_t at, uint32_t now) const {
     if (!at || !now) return "";
+    // A time more than five minutes ahead is a time read in the wrong zone (a date without its offset): say nothing
+    // rather than "Just now".
+    if (at > now + 300) return "";
     if (at + 60 >= now) return plugin_->text("just_now");
     const uint32_t minutes = (now - at) / 60;
     if (minutes < 60) return tessera::format(plugin_->text("minutes_ago"), static_cast<long>(minutes));
@@ -293,6 +297,10 @@ class EntityTile : public StoriesTile {
     static const char *const kTimes[] = {"p0", "p1", "p2", "p3", "p4", "p5"};
     for (int i = 0; i < 6; ++i) add_story(attributes[kTitles[i]] | "", name, attributes[kTimes[i]] | 0u);
     if (stories_.empty()) add_story(attributes["title"] | "", name, parse_iso(data["state"] | ""));
+    // A text sensor whose state is the headline (a template sensor of the newest story): its state comes whole up to
+    // 160 bytes, where a field or an attribute stops at 48. Not a Feedparser sensor's count, not a time.
+    const char *state = data["state"] | "";
+    if (stories_.empty() && headline_state(state)) add_story(state, name, 0);
     sort_stories();
   }
 
@@ -304,6 +312,13 @@ class EntityTile : public StoriesTile {
   }
 
  private:
+  static bool headline_state(const char *state) {
+    if (!state[0] || !strcmp(state, "unknown") || !strcmp(state, "unavailable") || parse_iso(state)) return false;
+    char *end = nullptr;
+    strtod(state, &end);
+    return end == state || *end != '\0';  // a number is no headline
+  }
+
   bool has_entity_ = false;
   char wait_[16]{};
 };

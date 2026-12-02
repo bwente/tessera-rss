@@ -46,6 +46,13 @@ tiles:
     entity: event.lakeside_courier
     sizes: [2x1, 1x1]
 
+  # A text sensor whose state is the newest headline: it comes whole (up to 160 bytes), rolling by.
+  - tile: entity
+    name: Latest
+    entity: sensor.gazette_latest_headline
+    options: { roll: true }
+    sizes: [2x1]
+
   - tile: headlines
     name: No feeds yet
     sizes: [2x1]
@@ -72,6 +79,9 @@ states:
         - { title: New playground opens in Elm Park, published: "{now-7h}", link: "https://northfield-gazette.com/4", summary: "With a climbing net and a sandpit." }
         - { title: Council publishes budget for next year, published: "{now-1d}", link: "https://northfield-gazette.com/5", summary: "More for roads and the library." }
         - { title: Farmers market moves indoors for winter, published: "{now-3h}", link: "https://northfield-gazette.com/6", summary: "In the old station hall." }
+  sensor.gazette_latest_headline:
+    state: "Council approves the new riverside bike path after a two-year debate over parking and trees"
+    attributes: { friendly_name: Northfield Gazette }
   event.lakeside_courier:
     state: "{now-1h}"
     attributes:

@@ -87,7 +87,7 @@ sensor:
 
 ### Best practices
 
-- **Use this date format.** `%Y-%m-%dT%H:%M:%S%:z` gives `2026-12-01T22:56:18+00:00`, which the tile reads as a time with its zone, so "2 h ago" is right wherever you are. A format without a zone, such as `%Y-%m-%d %H:%M:%S`, leaves the tile to guess the zone.
+- **Use this date format.** `%Y-%m-%dT%H:%M:%S%:z` gives `2026-12-01T22:56:18+00:00`, which the tile reads as a time with its zone, so "2 h ago" is right wherever you are. A format without a zone, such as `%Y-%m-%d %H:%M:%S`, leaves the tile to guess the zone: it reads such a time in Home Assistant's zone, and a story that then seems to come from the future shows no age.
 - **Keep only the fields you show.** `inclusions` with `title`, `link`, `published` and `summary` keeps the sensor small. Leave out `content` and `image`: they make every story much larger and the tile does not use them. Leave out `summary` too if you don't plan a Template tile.
 - **Keep the list short.** `show_topn: 8` is plenty for a screen. The tile shows up to six stories.
 - **Don't poll too often.** News sites update every few minutes, but a wall screen doesn't need that. 15 to 60 minutes is kind to the publisher and to your Home Assistant.
@@ -95,6 +95,19 @@ sensor:
 - **Filter on the Home Assistant side.** `match: "climate|election"` keeps only stories that mention those words, and `exclude_match: "sponsored|newsletter|quiz"` drops the noise. Both ignore case and look at the title and summary.
 - **Point the tile at the Feedparser sensor itself.** It keeps the list out of your history database (Feedparser doesn't record `entries`). A template sensor that copies the list into its own attribute saves it again on every change.
 - **One sensor per feed.** Give each a short name, because the name becomes the entity id.
+
+### A whole headline from a text sensor
+
+Tessera cuts a plugin's texts at 48 bytes, but an entity's state reaches the tile whole up to 160 bytes. So for the
+newest story in full, make a template sensor whose state is its headline and pick it on the **Headlines from Home
+Assistant** tile; turn on **Roll a long headline** to see all of it on one line. In **Settings → Devices & services →
+Helpers → Create helper → Template → Template a sensor**, with this state template:
+
+```jinja
+{{ (state_attr('sensor.nyt_news', 'entries') or [{}])[0].title | default('', true) | truncate(250) }}
+```
+
+The tile shows its name under the headline; such a sensor has no published time, so there is no age.
 
 ### Using the built-in Feed Reader instead
 
