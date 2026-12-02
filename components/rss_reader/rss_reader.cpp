@@ -1,0 +1,260 @@
+#include "rss_reader.h"
+#include <algorithm>
+#include <cstdio>
+#include <cstring>
+#include <string>
+
+namespace esphome::rss_reader {
+
+using tessera::Font;
+namespace ui = tessera::ui;
+
+// Days since 1970-01-01 for a date (Howard Hinnant's days_from_civil).
+static long days_from_civil(int y, unsigned m, unsigned d) {
+  y -= m <= 2;
+  const long era = (y >= 0 ? y : y - 399) / 400;
+  const unsigned yoe = static_cast<unsigned>(y - era * 400);
+  const unsigned doy = (153 * (m + (m > 2 ? -3 : 9)) + 2) / 5 + d - 1;
+  const unsigned doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+  return era * 146097 + static_cast<long>(doe) - 719468;
+}
+
+// Seconds since 1970 of an ISO 8601 time as Home Assistant writes an event entity's state:
+// 2026-12-01T22:56:18.123456+00:00, also with Z, +0000, or a space for the T. A time without a zone is read as UTC.
+// 0 for anything else ("unknown", "unavailable").
+static uint32_t parse_iso(const char *text) {
+  if (!text) return 0;
+  int y = 0, mo = 0, d = 0, h = 0, mi = 0, s = 0, used = 0;
+  if (sscanf(text, "%4d-%2d-%2d%*1[T ]%2d:%2d:%2d%n", &y, &mo, &d, &h, &mi, &s, &used) < 6 || used == 0) return 0;
+  if (mo < 1 || mo > 12 || d < 1 || d > 31 || h > 23 || mi > 59 || s > 60) return 0;
+  const char *p = text + used;
+  if (*p == '.')
+    for (++p; *p >= '0' && *p <= '9'; ++p) {
+    }
+  long offset = 0;
+  if (*p == '+' || *p == '-') {
+    const int sign = *p == '-' ? -1 : 1;
+    int oh = 0, om = 0;
+    if (sscanf(p + 1, "%2d:%2d", &oh, &om) == 2 || sscanf(p + 1, "%2d%2d", &oh, &om) >= 1)
+      offset = sign * (oh * 3600L + om * 60L);
+  }
+  const long days = days_from_civil(y, static_cast<unsigned>(mo), static_cast<unsigned>(d));
+  const long long epoch = days * 86400LL + h * 3600LL + mi * 60LL + s - offset;
+  return epoch > 0 ? static_cast<uint32_t>(epoch) : 0;
+}
+
+// A feed's address as a short name: https://feeds.bbci.co.uk/news/rss.xml is bbci.co.uk.
+static std::string short_host(const char *url) {
+  std::string host = url ? url : "";
+  const size_t scheme = host.find("://");
+  if (scheme != std::string::npos) host.erase(0, scheme + 3);
+  const size_t slash = host.find_first_of("/?#");
+  if (slash != std::string::npos) host.erase(slash);
+  for (const char *prefix : {"www.", "feeds.", "feed.", "rss.", "news."})
+    if (host.rfind(prefix, 0) == 0 && host.find('.', strlen(prefix)) != std::string::npos) {
+      host.erase(0, strlen(prefix));
+      break;
+    }
+  return host;
+}
+
+static void copy_text(char *to, size_t size, const char *from) {
+  snprintf(to, size, "%s", from ? from : "");
+}
+
+// One story: its headline (at most 48 bytes, as the app cuts it), where it came from, and when it was published.
+struct Story {
+  char title[52];
+  char source[52];
+  uint32_t at;
+};
+
+// What both tiles draw: rows of a headline and a line under it with its age and its source, newest first. A tile too
+// small for two rows shows one story with as many lines as fit. A tap shows the next page of stories.
+class StoriesTile : public tessera::Tile {
+ public:
+  explicit StoriesTile(const tessera::Plugin *plugin) : plugin_(plugin) {}
+
+  void create(const tessera::TileContext &c) override {
+    width_ = c.width;
+    height_ = c.height;
+    gap_ = ui::px(ui::large() ? 8 : 5);
+    title_h_ = ui::line_height(Font::TITLE);
+    meta_h_ = ui::line_height(Font::BODY);
+    // A wide tile gives each headline one line, a narrow one two.
+    const int lines = width_ >= ui::px(360) ? 1 : 2;
+    int rows = (height_ + gap_) / (lines * title_h_ + meta_h_ + gap_);
+    rows = std::max(1, std::min(kMaxRows, rows));
+    int title_lines = lines;
+    if (rows == 1) title_lines = std::max(1, std::min(5, (height_ - meta_h_) / title_h_));
+    rows_ = rows;
+    const int row_h = title_lines * title_h_ + meta_h_;
+    for (int i = 0; i < rows_; ++i) {
+      Row &r = row_[i];
+      r.y = i * (row_h + gap_);
+      r.title = title_lines > 1 ? ui::text(c.parent, Font::TITLE, theme::INK) : ui::label(c.parent, Font::TITLE, theme::INK);
+      lv_obj_set_size(r.title, width_, title_lines * title_h_);
+      lv_obj_set_pos(r.title, 0, r.y);
+      r.meta = ui::label(c.parent, Font::BODY, theme::MUTED);
+      lv_obj_set_size(r.meta, width_, meta_h_);
+      lv_obj_set_pos(r.meta, 0, r.y + title_lines * title_h_);
+    }
+    // A message instead of stories (choose a feed, loading), over as many lines as the tile has.
+    message_ = ui::text(c.parent, Font::BODY_LARGE, theme::MUTED);
+    const int message_lines = std::max(1, std::min(4, height_ / ui::line_height(Font::BODY_LARGE)));
+    lv_obj_set_size(message_, width_, message_lines * ui::line_height(Font::BODY_LARGE));
+    lv_obj_set_pos(message_, 0, 0);
+  }
+
+  void on_tick(uint32_t now) override {
+    const char *why = message();
+    ui::set_text(message_, why ? plugin_->text(why) : std::string());
+    const size_t count = why ? 0 : stories_.size();
+    if (page_ * rows_ >= count) page_ = 0;
+    for (int i = 0; i < rows_; ++i) {
+      const size_t at = page_ * rows_ + i;
+      if (at >= count) {
+        ui::set_text(row_[i].title, "");
+        ui::set_text(row_[i].meta, "");
+        continue;
+      }
+      const Story &s = stories_[at];
+      ui::set_text(row_[i].title, s.title);
+      std::string meta = age(s.at, now);
+      if (s.source[0]) meta += meta.empty() ? std::string(s.source) : std::string(" · ") + s.source;
+      if (i == 0 && stale_) meta = plugin_->text("old");
+      ui::set_text(row_[i].meta, meta);
+    }
+  }
+
+  void on_theme() override {
+    for (int i = 0; i < rows_; ++i) {
+      ui::set_color(row_[i].title, theme::INK);
+      ui::set_color(row_[i].meta, theme::MUTED);
+    }
+    ui::set_color(message_, theme::MUTED);
+  }
+
+  // The next page of stories; back to the first after the last.
+  void on_tap() override {
+    if (stories_.size() > static_cast<size_t>(rows_)) {
+      ++page_;
+      if (page_ * rows_ >= stories_.size()) page_ = 0;
+    }
+  }
+
+ protected:
+  // The key of a message to show instead of the stories, or nullptr when there are stories.
+  virtual const char *message() const = 0;
+
+  // Newest first; stories without a time after the rest, in the order they came.
+  void sort_stories() {
+    std::stable_sort(stories_.begin(), stories_.end(), [](const Story &a, const Story &b) { return a.at > b.at; });
+  }
+
+  void add_story(const char *title, const char *source, uint32_t at) {
+    if (!title || !title[0]) return;
+    Story s{};
+    copy_text(s.title, sizeof s.title, title);
+    copy_text(s.source, sizeof s.source, source);
+    s.at = at;
+    stories_.push_back(s);
+  }
+
+  // How long ago, in the screen's words; "" without a time or a clock.
+  std::string age(uint32_t at, uint32_t now) const {
+    if (!at || !now) return "";
+    if (at + 60 >= now) return plugin_->text("just_now");
+    const uint32_t minutes = (now - at) / 60;
+    if (minutes < 60) return tessera::format(plugin_->text("minutes_ago"), static_cast<long>(minutes));
+    if (minutes < 24 * 60) return tessera::format(plugin_->text("hours_ago"), static_cast<long>(minutes / 60));
+    return tessera::format(plugin_->text("days_ago"), static_cast<long>(minutes / (24 * 60)));
+  }
+
+  static constexpr int kMaxRows = 8;
+  struct Row {
+    lv_obj_t *title{}, *meta{};
+    int y = 0;
+  };
+
+  const tessera::Plugin *plugin_;
+  int width_ = 0, height_ = 0, gap_ = 0, title_h_ = 0, meta_h_ = 0, rows_ = 1;
+  size_t page_ = 0;
+  bool stale_ = false;
+  Row row_[kMaxRows];
+  lv_obj_t *message_{};
+  tessera::List<Story> stories_;
+};
+
+// Feeds from the internet, through the fetch "headlines": up to twelve stories of every feed together.
+class HeadlinesTile : public StoriesTile {
+ public:
+  using StoriesTile::StoriesTile;
+
+  void create(const tessera::TileContext &c) override {
+    StoriesTile::create(c);
+    has_feeds_ = c.options["feeds"].as<JsonArrayConst>().size() > 0;
+  }
+
+  void on_state(JsonObjectConst data) override {
+    stories_.clear();
+    for (JsonObjectConst item : data["items"].as<JsonArrayConst>())
+      add_story(item["title"] | "", short_host(item["src"] | "").c_str(), item["at"] | 0u);
+    sort_stories();
+    stale_ = data["stale"] | false;
+    copy_text(wait_, sizeof wait_, data["wait"] | "");
+  }
+
+ protected:
+  const char *message() const override {
+    if (!has_feeds_ || !strcmp(wait_, "not_filled")) return "add_feed";
+    if (!stories_.empty()) return nullptr;
+    if (!strcmp(wait_, "failed") || !strcmp(wait_, "refused")) return "failed";
+    if (!strcmp(wait_, "too_large")) return "too_large";
+    if (wait_[0]) return "loading";
+    return "none";
+  }
+
+ private:
+  bool has_feeds_ = false;
+  char wait_[16]{};
+};
+
+// A feed Home Assistant reads. A Feedparser sensor sends its first six stories as t0..t5 and p0..p5 (the manifest's
+// fields); Feedparser keeps the feed's own order, which is not always newest first, so the tile sorts them. A Feed
+// Reader event entity has only its newest story: the title in `title`, the moment in its state.
+class EntityTile : public StoriesTile {
+ public:
+  using StoriesTile::StoriesTile;
+
+  void on_state(JsonObjectConst data) override {
+    stories_.clear();
+    copy_text(wait_, sizeof wait_, data["wait"] | "");
+    has_entity_ = !data["state"].isNull();
+    const char *name = data["name"] | "";
+    JsonObjectConst attributes = data["attributes"];
+    static const char *const kTitles[] = {"t0", "t1", "t2", "t3", "t4", "t5"};
+    static const char *const kTimes[] = {"p0", "p1", "p2", "p3", "p4", "p5"};
+    for (int i = 0; i < 6; ++i) add_story(attributes[kTitles[i]] | "", name, attributes[kTimes[i]] | 0u);
+    if (stories_.empty()) add_story(attributes["title"] | "", name, parse_iso(data["state"] | ""));
+    sort_stories();
+  }
+
+ protected:
+  const char *message() const override {
+    if (!strcmp(wait_, "too_large")) return "too_large";
+    if (!has_entity_ || wait_[0]) return "choose_sensor";
+    return stories_.empty() ? "none" : nullptr;
+  }
+
+ private:
+  bool has_entity_ = false;
+  char wait_[16]{};
+};
+
+void RssReader::setup() {
+  add_tile("headlines", [this]() { return new HeadlinesTile(this); });
+  add_tile("entity", [this]() { return new EntityTile(this); });
+}
+
+}  // namespace esphome::rss_reader

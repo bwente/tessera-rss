@@ -1,0 +1,77 @@
+# RSS reader: the newest headlines of your news feeds, on a tile. Two tiles: one that reads feeds from the internet
+# (through rss2json.com, which turns a feed into JSON for the app), and one that reads a feed Home Assistant already has
+# (a Feedparser sensor, or the built-in Feed Reader's event entity). Every field: docs/MANIFEST.md.
+id: rss_reader
+version: 0.1.0
+# 0.27 for twelve fields in a map (the entity tile's six titles and six times).
+api: "0.27"
+icon: script-text
+maintainer: bwente
+license: MIT
+stage: beta
+topics: [news]
+requires:
+  esphome: 2026.6.2
+boards: any
+flash_kb: 10
+
+permissions:
+  network: [api.rss2json.com]
+attributes: [cloud]
+privacy: https://github.com/bwente/tessera-rss#privacy
+
+tiles:
+  # Feeds from the internet: up to eight feed addresses, their stories together, newest first. A tap shows the next
+  # page of headlines.
+  - id: headlines
+    name: tile_headlines
+    icon: script-text
+    sizes: { min: 1x1, max: 4x4 }
+    # Up to eight rows of two labels, two labels for a message, and twelve stories of about 110 bytes.
+    memory: 2400
+    data: headlines
+    example: tile_headlines_example
+    preview: { title: "{title}" }
+    options:
+      - { id: feeds, kind: text, multiple: 8, label: feeds, hint: feeds_hint }
+
+  # A feed Home Assistant reads: a Feedparser sensor (its stories in the attribute `entries`) or a Feed Reader event
+  # entity (only its newest story, in `title`, and the moment of it as the state).
+  - id: entity
+    name: tile_entity
+    icon: script-text
+    sizes: { min: 1x1, max: 4x4 }
+    memory: 2400
+    domains: [sensor, event]
+    attributes: [title]
+    fields:
+      t0: "entries[0].title"
+      t1: "entries[1].title"
+      t2: "entries[2].title"
+      t3: "entries[3].title"
+      t4: "entries[4].title"
+      t5: "entries[5].title"
+      p0: { path: "entries[0].published", as: epoch }
+      p1: { path: "entries[1].published", as: epoch }
+      p2: { path: "entries[2].published", as: epoch }
+      p3: { path: "entries[3].published", as: epoch }
+      p4: { path: "entries[4].published", as: epoch }
+      p5: { path: "entries[5].published", as: epoch }
+    example: tile_entity_example
+    preview: { title: "{name}", value: "{t0}" }
+
+fetch:
+  # One ask per feed address. rss2json answers with the feed's stories; their times are UTC without a zone. The app
+  # puts the stories of every feed together, newest first, and sends twelve.
+  - id: headlines
+    each: feeds
+    url: https://api.rss2json.com/v1/api.json?rss_url={feeds}
+    every: 30m
+    map:
+      items: "$.items[*]"
+      fields:
+        title: title
+        at: { path: pubDate, as: epoch, tz: UTC }
+        src: { each: value }
+      sort: -at
+      limit: 12

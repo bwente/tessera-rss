@@ -1,0 +1,78 @@
+# What tools/preview.py shows (docs/PREVIEW.md). Made-up stories of made-up papers, never a real outlet's. Moments come
+# from the time of the run, so the ages stay the same. rss2json writes its times in UTC without a zone, so the run's
+# zone is UTC too.
+time_zone: UTC
+
+tiles:
+  # Three feeds together, as the screen gets them (the answers of three asks mapped and merged, newest first).
+  - tile: headlines
+    name: Morning news
+    options:
+      feeds: ["https://feeds.harborview-times.com/rss/top.xml", "https://www.northfield-gazette.com/feed",
+              "https://rss.lakeside-courier.org/news.xml"]
+    data:
+      items:
+        - { title: City council approves new riverside bike path, src: "https://feeds.harborview-times.com/rss/top.xml", at: "{epoch-12m}" }
+        - { title: Library extends weekend hours through winter, src: "https://www.northfield-gazette.com/feed", at: "{epoch-40m}" }
+        - { title: Storm brings first snow of the season to hills, src: "https://rss.lakeside-courier.org/news.xml", at: "{epoch-1h}" }
+        - { title: Local bakery wins regional bread award, src: "https://www.northfield-gazette.com/feed", at: "{epoch-2h}" }
+        - { title: Ferry timetable changes from Monday, src: "https://feeds.harborview-times.com/rss/top.xml", at: "{epoch-3h}" }
+        - { title: School choir to sing at the town hall concert, src: "https://rss.lakeside-courier.org/news.xml", at: "{epoch-5h}" }
+        - { title: New playground opens in Elm Park, src: "https://www.northfield-gazette.com/feed", at: "{epoch-7h}" }
+        - { title: Harbor festival draws record crowds, src: "https://feeds.harborview-times.com/rss/top.xml", at: "{epoch-9h}" }
+        - { title: Volunteers plant 500 trees along the creek, src: "https://rss.lakeside-courier.org/news.xml", at: "{epoch-14h}" }
+        - { title: Museum shows maps of the old town, src: "https://www.northfield-gazette.com/feed", at: "{epoch-20h}" }
+        - { title: Night market returns to Market Square, src: "https://feeds.harborview-times.com/rss/top.xml", at: "{epoch-1d}" }
+        - { title: Bridge repairs to finish in spring, src: "https://rss.lakeside-courier.org/news.xml", at: "{epoch-2d}" }
+
+  # A Feedparser sensor in Home Assistant, its stories not in order: the tile sorts them, newest first.
+  - tile: entity
+    name: Gazette
+    entity: sensor.northfield_gazette
+
+  # One feed through the fetch's own map, from rss2json's answer.
+  - tile: headlines
+    name: Courier
+    options: { feeds: ["https://rss.lakeside-courier.org/news.xml"] }
+    sizes: [2x2, 1x1]
+
+  # A Feed Reader event entity: only its newest story.
+  - tile: entity
+    name: Courier
+    entity: event.lakeside_courier
+    sizes: [2x1, 1x1]
+
+  - tile: headlines
+    name: No feeds yet
+    sizes: [2x1]
+
+answers:
+  headlines:
+    status: ok
+    feed: { url: "https://rss.lakeside-courier.org/news.xml", title: Lakeside Courier, link: "https://lakeside-courier.org/" }
+    items:
+      - { title: Storm brings first snow of the season to hills, pubDate: "{now-1h}", link: "https://lakeside-courier.org/a/1", description: "<p>Snow fell above 600 metres overnight.</p>" }
+      - { title: School choir to sing at the town hall concert, pubDate: "{now-5h}", link: "https://lakeside-courier.org/a/2", description: "<p>The concert starts at seven.</p>" }
+      - { title: Volunteers plant 500 trees along the creek, pubDate: "{now-14h}", link: "https://lakeside-courier.org/a/3", description: "<p>The trees are oaks and alders.</p>" }
+      - { title: Bridge repairs to finish in spring, pubDate: "{now-2d}", link: "https://lakeside-courier.org/a/4", description: "<p>One lane stays open.</p>" }
+
+states:
+  sensor.northfield_gazette:
+    state: "6"
+    attributes:
+      friendly_name: Northfield Gazette
+      entries:
+        - { title: Local bakery wins regional bread award, published: "{now-2h}", link: "https://northfield-gazette.com/1", summary: "The sourdough took first prize." }
+        - { title: Library extends weekend hours through winter, published: "{now-40m}", link: "https://northfield-gazette.com/2", summary: "Open until six on Saturdays." }
+        - { title: Museum shows maps of the old town, published: "{now-20h}", link: "https://northfield-gazette.com/3", summary: "Forty maps, some 300 years old." }
+        - { title: New playground opens in Elm Park, published: "{now-7h}", link: "https://northfield-gazette.com/4", summary: "With a climbing net and a sandpit." }
+        - { title: Council publishes budget for next year, published: "{now-1d}", link: "https://northfield-gazette.com/5", summary: "More for roads and the library." }
+        - { title: Farmers market moves indoors for winter, published: "{now-3h}", link: "https://northfield-gazette.com/6", summary: "In the old station hall." }
+  event.lakeside_courier:
+    state: "{now-1h}"
+    attributes:
+      friendly_name: Lakeside Courier
+      event_type: feedreader
+      title: Storm brings first snow of the season to hills
+      link: "https://lakeside-courier.org/a/1"
+      description: Snow fell above 600 metres overnight.

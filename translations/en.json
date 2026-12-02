@@ -1,0 +1,26 @@
+{
+  "_meta": { "name": "English" },
+  "screen": {
+    "just_now": "Just now",
+    "minutes_ago": "{n} min ago",
+    "hours_ago": "{n} h ago",
+    "days_ago": "Yesterday | {n} days ago",
+    "add_feed": "Add a feed address in the tile's settings",
+    "choose_sensor": "Choose a feed sensor in the tile's settings",
+    "loading": "Loading headlines",
+    "failed": "No headlines right now",
+    "none": "No headlines yet",
+    "too_large": "The feed is too large: keep fewer fields",
+    "old": "Headlines may be old"
+  },
+  "app": {
+    "name": "RSS reader",
+    "summary": "The newest headlines from your news feeds, from the internet or from Home Assistant.",
+    "tile_headlines": "Headlines",
+    "tile_headlines_example": "The newest stories of your feeds",
+    "feeds": "Feeds",
+    "feeds_hint": "The address of an RSS or Atom feed, such as https://feeds.bbci.co.uk/news/rss.xml. Up to eight; their stories show together, newest first.",
+    "tile_entity": "Headlines from Home Assistant",
+    "tile_entity_example": "The newest stories of a feed sensor"
+  }
+}
