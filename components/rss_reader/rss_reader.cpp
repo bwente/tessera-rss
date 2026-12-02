@@ -67,10 +67,12 @@ struct Story {
   char title[52];
   char source[52];
   uint32_t at;
+  int lines;  // Lines its headline takes at the tile's width; 0 until measured.
 };
 
-// What both tiles draw: rows of a headline and a line under it with its age and its source, newest first. A tile too
-// small for two rows shows one story with as many lines as fit. A tap shows the next page of stories.
+// What both tiles draw: rows of a headline and a line under it with its age and its source, newest first. Each headline
+// takes the lines it needs (one on a wide tile, up to two on a narrow one), its age right under it, and a page holds as
+// many stories as fit. A tile too small for two stories shows one with as many lines as fit. A tap shows the next page.
 class StoriesTile : public tessera::Tile {
  public:
   explicit StoriesTile(const tessera::Plugin *plugin) : plugin_(plugin) {}
@@ -81,23 +83,19 @@ class StoriesTile : public tessera::Tile {
     gap_ = ui::px(ui::large() ? 8 : 5);
     title_h_ = ui::line_height(Font::TITLE);
     meta_h_ = ui::line_height(Font::BODY);
-    // A wide tile gives each headline one line, a narrow one two.
-    const int lines = width_ >= ui::px(360) ? 1 : 2;
-    int rows = (height_ + gap_) / (lines * title_h_ + meta_h_ + gap_);
-    rows = std::max(1, std::min(kMaxRows, rows));
-    int title_lines = lines;
-    if (rows == 1) title_lines = std::max(1, std::min(5, (height_ - meta_h_) / title_h_));
-    rows_ = rows;
-    const int row_h = title_lines * title_h_ + meta_h_;
+    // A wide tile gives each headline one line, a narrow one up to two.
+    max_lines_ = width_ >= ui::px(360) ? 1 : 2;
+    // One story alone when two of the tallest rows do not fit; then its headline gets every line the tile has.
+    if ((height_ + gap_) / (max_lines_ * title_h_ + meta_h_ + gap_) < 2)
+      max_lines_ = std::max(1, std::min(5, (height_ - meta_h_) / title_h_));
+    // As many rows as fit when every headline takes one line.
+    rows_ = std::max(1, std::min(kMaxRows, (height_ + gap_) / (title_h_ + meta_h_ + gap_)));
     for (int i = 0; i < rows_; ++i) {
       Row &r = row_[i];
-      r.y = i * (row_h + gap_);
-      r.title = title_lines > 1 ? ui::text(c.parent, Font::TITLE, theme::INK) : ui::label(c.parent, Font::TITLE, theme::INK);
-      lv_obj_set_size(r.title, width_, title_lines * title_h_);
-      lv_obj_set_pos(r.title, 0, r.y);
+      r.title = ui::text(c.parent, Font::TITLE, theme::INK);
       r.meta = ui::label(c.parent, Font::BODY, theme::MUTED);
-      lv_obj_set_size(r.meta, width_, meta_h_);
-      lv_obj_set_pos(r.meta, 0, r.y + title_lines * title_h_);
+      lv_obj_set_width(r.meta, width_);
+      place(r, 0, 1);
     }
     // A message instead of stories (choose a feed, loading), over as many lines as the tile has.
     message_ = ui::text(c.parent, Font::BODY_LARGE, theme::MUTED);
@@ -110,20 +108,36 @@ class StoriesTile : public tessera::Tile {
     const char *why = message();
     ui::set_text(message_, why ? plugin_->text(why) : std::string());
     const size_t count = why ? 0 : stories_.size();
-    if (page_ * rows_ >= count) page_ = 0;
+    if (start_ >= count) start_ = 0;
+    int y = 0;
+    shown_ = 0;
     for (int i = 0; i < rows_; ++i) {
-      const size_t at = page_ * rows_ + i;
-      if (at >= count) {
-        ui::set_text(row_[i].title, "");
-        ui::set_text(row_[i].meta, "");
-        continue;
+      Row &r = row_[i];
+      const size_t at = start_ + i;
+      int lines = 0;
+      if (at < count) {
+        lines = std::min(max_lines_, measure(stories_[at]));
+        // The first story always shows, over the lines the tile has; a later one only when it fits whole.
+        if (i == 0) lines = std::max(1, std::min(lines, (height_ - meta_h_) / title_h_));
+        else if (y + lines * title_h_ + meta_h_ > height_) lines = 0;
+      }
+      if (!lines) {
+        // Nothing more on this page: this row and the ones after it stay empty.
+        for (int j = i; j < rows_; ++j) {
+          ui::set_text(row_[j].title, "");
+          ui::set_text(row_[j].meta, "");
+        }
+        break;
       }
       const Story &s = stories_[at];
-      ui::set_text(row_[i].title, s.title);
+      place(r, y, lines);
+      ui::set_text(r.title, s.title);
       std::string meta = age(s.at, now);
       if (s.source[0]) meta += meta.empty() ? std::string(s.source) : std::string(" · ") + s.source;
       if (i == 0 && stale_) meta = plugin_->text("old");
-      ui::set_text(row_[i].meta, meta);
+      ui::set_text(r.meta, meta);
+      y += lines * title_h_ + meta_h_ + gap_;
+      ++shown_;
     }
   }
 
@@ -137,9 +151,9 @@ class StoriesTile : public tessera::Tile {
 
   // The next page of stories; back to the first after the last.
   void on_tap() override {
-    if (stories_.size() > static_cast<size_t>(rows_)) {
-      ++page_;
-      if (page_ * rows_ >= stories_.size()) page_ = 0;
+    if (shown_ && stories_.size() > shown_) {
+      start_ += shown_;
+      if (start_ >= stories_.size()) start_ = 0;
     }
   }
 
@@ -174,12 +188,36 @@ class StoriesTile : public tessera::Tile {
   static constexpr int kMaxRows = 8;
   struct Row {
     lv_obj_t *title{}, *meta{};
-    int y = 0;
+    int y = -1, lines = 0;
   };
 
+  // A row's headline of `lines` lines at `y` and its age line under it; moves only what changed.
+  void place(Row &r, int y, int lines) {
+    if (r.y == y && r.lines == lines) return;
+    r.y = y;
+    r.lines = lines;
+    lv_obj_set_size(r.title, width_, lines * title_h_);
+    lv_obj_set_pos(r.title, 0, y);
+    lv_obj_set_pos(r.meta, 0, y + lines * title_h_);
+  }
+
+  // How many lines a story's headline takes at the tile's width, measured once.
+  int measure(Story &s) const {
+    if (!s.lines) {
+      const lv_font_t *face = ui::font(Font::TITLE);
+      s.lines = 1;
+      if (face) {
+        lv_point_t size;
+        lv_text_get_size(&size, s.title, face, 0, 0, width_, LV_TEXT_FLAG_NONE);
+        s.lines = std::max(1, static_cast<int>(size.y / std::max(1, static_cast<int>(lv_font_get_line_height(face)))));
+      }
+    }
+    return s.lines;
+  }
+
   const tessera::Plugin *plugin_;
-  int width_ = 0, height_ = 0, gap_ = 0, title_h_ = 0, meta_h_ = 0, rows_ = 1;
-  size_t page_ = 0;
+  int width_ = 0, height_ = 0, gap_ = 0, title_h_ = 0, meta_h_ = 0, rows_ = 1, max_lines_ = 2;
+  size_t start_ = 0, shown_ = 0;
   bool stale_ = false;
   Row row_[kMaxRows];
   lv_obj_t *message_{};
