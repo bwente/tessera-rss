@@ -29,6 +29,8 @@ tiles:
   - tile: entity
     name: Gazette
     entity: sensor.northfield_gazette
+    # The same rows as above: three sizes leave room on the bench's pages for the tiles below.
+    sizes: [1x1, 2x2, 1x3]
 
   # One feed through the fetch's own map, from rss2json's answer.
   - tile: headlines
