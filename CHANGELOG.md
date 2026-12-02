@@ -6,3 +6,7 @@
 - Stories show newest first, with how long ago each came out and where it came from. Tap the tile for the next page.
 - **Roll a long headline**, a setting on both tiles: each headline on one line, and one too wide for it rolls by,
   as Tessera's own tiles roll a long name. Off, headlines wrap.
+- **Style: Slideshow**, one story at a time, the next every few seconds. On the tile from Home Assistant a tap shows
+  the story's summary, from a script you add once (the README has it).
+- A text sensor whose state is a headline shows it whole, up to 160 bytes. Feedparser times without a zone are read
+  as UTC.

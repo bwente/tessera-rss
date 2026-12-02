@@ -17,6 +17,9 @@ flash_kb: 10
 
 permissions:
   network: [api.rss2json.com]
+  # The summary a tap on a slideshow of a feed sensor shows: a script of Home Assistant the README gives, which answers
+  # it in pieces (each text of an answer stops at 48 bytes).
+  ha_commands: ["call_service:script.rss_reader_summary"]
 attributes: [cloud]
 privacy: https://github.com/bwente/tessera-rss#privacy
 
@@ -34,6 +37,9 @@ tiles:
     preview: { title: "{title}" }
     options:
       - { id: feeds, kind: text, multiple: 8, label: feeds, hint: feeds_hint }
+      - { id: style, kind: choice, default: list, label: style, hint: style_hint,
+          choices: [{ value: list, label: style_list }, { value: slideshow, label: style_slideshow }] }
+      - { id: every, kind: number, min: 3, max: 120, step: 1, unit: s, default: 10, label: every, hint: every_hint }
       - { id: roll, kind: toggle, default: false, label: roll, hint: roll_hint }
 
   # A feed Home Assistant reads: a Feedparser sensor (its stories in the attribute `entries`) or a Feed Reader event
@@ -60,6 +66,9 @@ tiles:
       p5: { path: "entries[5].published", as: epoch, tz: UTC }
     example: tile_entity_example
     options:
+      - { id: style, kind: choice, default: list, label: style, hint: style_hint,
+          choices: [{ value: list, label: style_list }, { value: slideshow, label: style_slideshow }] }
+      - { id: every, kind: number, min: 3, max: 120, step: 1, unit: s, default: 10, label: every, hint: every_hint }
       - { id: roll, kind: toggle, default: false, label: roll, hint: roll_hint }
     preview: { title: "{name}", value: "{t0}" }
 

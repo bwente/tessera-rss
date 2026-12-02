@@ -27,7 +27,8 @@ came from. Two tiles:
 - **Roll a long headline:** turn it on in the tile's settings to keep each headline on one line. One too wide for
   it rolls by, round and round, and stands still when it fits; more stories fit on the tile. Off, a headline wraps
   onto a second line. On an e-paper screen it ends in dots instead.
-- **Tap the tile** for the next page of stories. After the last page it starts again at the newest.
+- **Style:** a list, or a slideshow of one story at a time ([Slideshow, and the summary on a tap](#slideshow-and-the-summary-on-a-tap)).
+- **Tap the tile** for the next page of stories (on a slideshow from Home Assistant: the story's summary). After the last page it starts again at the newest.
 - **How fresh:** the Headlines tile asks for its feeds every 30 minutes. When a feed did not answer, the tile keeps
   the last headlines and says they may be old.
 
@@ -95,6 +96,39 @@ sensor:
 - **Filter on the Home Assistant side.** `match: "climate|election"` keeps only stories that mention those words, and `exclude_match: "sponsored|newsletter|quiz"` drops the noise. Both ignore case and look at the title and summary.
 - **Point the tile at the Feedparser sensor itself.** It keeps the list out of your history database (Feedparser doesn't record `entries`). A template sensor that copies the list into its own attribute saves it again on every change.
 - **One sensor per feed.** Give each a short name, because the name becomes the entity id.
+
+### Slideshow, and the summary on a tap
+
+Set **Style** to **Slideshow** for one story at a time over the whole tile, the next after **Next story after**
+seconds. On the tile from Home Assistant, a tap shows the story in a popup with its summary. The summary comes from a
+script you add to Home Assistant once, because Tessera sends a plugin no text longer than 48 bytes at a time: the
+script answers the summary in short pieces and the popup puts them together (up to about 480 letters). On the
+Headlines tile, a tap shows the next story: summaries need a feed Home Assistant reads.
+
+Add the script in **Settings → Automations & scenes → Scripts → Add script → Edit in YAML**, and save it with the id
+`rss_reader_summary`:
+
+```yaml
+alias: RSS reader summary
+mode: parallel
+fields:
+  feed:
+    description: The feed's entity, such as sensor.nyt_news
+  index:
+    description: Which story of its entries, from 0
+sequence:
+  - variables:
+      stories: "{{ state_attr(feed, 'entries') or [] }}"
+      story: "{{ stories[index | int(0)] if (index | int(0)) < (stories | count) else {} }}"
+      text: >-
+        {{ ((story.summary if story is mapping and story.summary is defined else state_attr(feed, 'description'))
+            or '') | striptags | replace('\n', ' ') | trim | truncate(480) }}
+      result: "{{ {'parts': text | batch(12) | map('join') | list} }}"
+  - stop: Summary
+    response_variable: result
+```
+
+It needs `summary` in Feedparser's `inclusions`. For a Feed Reader event entity it answers its `description`.
 
 ### A whole headline from a text sensor
 

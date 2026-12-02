@@ -46,6 +46,13 @@ tiles:
     entity: event.lakeside_courier
     sizes: [2x1, 1x1]
 
+  # A slideshow of the Feedparser sensor: one story at a time; a tap shows its summary from the script.
+  - tile: entity
+    name: Gazette slideshow
+    entity: sensor.northfield_gazette
+    options: { style: slideshow, every: 8 }
+    sizes: [2x2]
+
   # A text sensor whose state is the newest headline: it comes whole (up to 160 bytes), rolling by.
   - tile: entity
     name: Latest
@@ -90,3 +97,8 @@ states:
       title: Storm brings first snow of the season to hills
       link: "https://lakeside-courier.org/a/1"
       description: Snow fell above 600 metres overnight.
+
+commands:
+  # The README's script: the summary of the story asked for, in pieces of 12 letters.
+  "call_service:script.rss_reader_summary":
+    parts: ["The sourdoug", "h took first", " prize at th", "e county fai", "r, beating t", "hirty bakeri", "es from acro", "ss the regio", "n. The baker", "y opened in ", "the old stat", "ion hall fiv", "e years ago."]

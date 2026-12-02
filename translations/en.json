@@ -13,7 +13,10 @@
     "failed": "No headlines right now",
     "none": "No headlines yet",
     "too_large": "The feed is too large: keep fewer fields",
-    "old": "Headlines may be old"
+    "old": "Headlines may be old",
+    "summary_loading": "Loading the summary",
+    "summary_none": "This story has no summary.",
+    "summary_missing": "No summary: add the script from the plugin's README to Home Assistant."
   },
   "app": {
     "name": "RSS reader",
@@ -25,6 +28,12 @@
     "tile_entity": "Headlines from Home Assistant",
     "tile_entity_example": "The newest stories of a feed sensor",
     "roll": "Roll a long headline",
-    "roll_hint": "A headline too wide for its line rolls by, round and round, and stands still when it fits. Off, it wraps or ends in dots. Headlines are still cut at about 45 letters."
+    "roll_hint": "For the list: a headline too wide for its line rolls by, round and round, and stands still when it fits. Off, it wraps or ends in dots.",
+    "style": "Style",
+    "style_hint": "A list of stories, or a slideshow of one story at a time. On the tile from Home Assistant, a tap on the slideshow shows the story's summary.",
+    "style_list": "List",
+    "style_slideshow": "Slideshow",
+    "every": "Next story after",
+    "every_hint": "How long the slideshow shows each story."
   }
 }

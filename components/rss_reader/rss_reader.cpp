@@ -69,6 +69,7 @@ struct Story {
   char source[52];
   uint32_t at;
   int lines;  // Lines its headline takes at the tile's width; 0 until measured.
+  int index;  // Its place in the feed sensor's `entries`, for its summary
 };
 
 // What both tiles draw: rows of a headline and a line under it with its age and its source, newest first. Each headline
@@ -76,7 +77,7 @@ struct Story {
 // many stories as fit. A tile too small for two stories shows one with as many lines as fit. A tap shows the next page.
 class StoriesTile : public tessera::Tile {
  public:
-  explicit StoriesTile(const tessera::Plugin *plugin) : plugin_(plugin) {}
+  explicit StoriesTile(RssReader *plugin) : plugin_(plugin) {}
 
   void create(const tessera::TileContext &c) override {
     width_ = c.width;
@@ -84,15 +85,18 @@ class StoriesTile : public tessera::Tile {
     gap_ = ui::px(ui::large() ? 8 : 5);
     title_h_ = ui::line_height(Font::TITLE);
     meta_h_ = ui::line_height(Font::BODY);
+    // Slideshow: one story at a time over the whole tile, the next every few seconds.
+    slideshow_ = !strcmp(c.options["style"] | "list", "slideshow");
+    every_ = std::max(3, std::min(120, static_cast<int>(c.options["every"] | 10)));
     // Roll: every headline on one line, and one too long for it rolls by, as Tessera's own media titles do.
-    roll_ = c.options["roll"] | false;
+    roll_ = !slideshow_ && (c.options["roll"] | false);
     // A wide tile gives each headline one line, a narrow one up to two.
     max_lines_ = roll_ || width_ >= ui::px(360) ? 1 : 2;
     // One story alone when two of the tallest rows do not fit; then its headline gets every line the tile has.
-    if (!roll_ && (height_ + gap_) / (max_lines_ * title_h_ + meta_h_ + gap_) < 2)
-      max_lines_ = std::max(1, std::min(5, (height_ - meta_h_) / title_h_));
-    // As many rows as fit when every headline takes one line.
-    rows_ = std::max(1, std::min(kMaxRows, (height_ + gap_) / (title_h_ + meta_h_ + gap_)));
+    if (slideshow_ || (!roll_ && (height_ + gap_) / (max_lines_ * title_h_ + meta_h_ + gap_) < 2))
+      max_lines_ = std::max(1, std::min(6, (height_ - meta_h_) / title_h_));
+    // As many rows as fit when every headline takes one line; a slideshow has one.
+    rows_ = slideshow_ ? 1 : std::max(1, std::min(kMaxRows, (height_ + gap_) / (title_h_ + meta_h_ + gap_)));
     for (int i = 0; i < rows_; ++i) {
       Row &r = row_[i];
       r.title = ui::text(c.parent, Font::TITLE, theme::INK);
@@ -128,6 +132,11 @@ class StoriesTile : public tessera::Tile {
     ui::set_text(message_, why ? plugin_->text(why) : std::string());
     const size_t count = why ? 0 : stories_.size();
     if (start_ >= count) start_ = 0;
+    // The slideshow's next story, every `every_` seconds of the screen's clock.
+    if (slideshow_ && count > 1 && now) {
+      if (!shown_at_) shown_at_ = now;
+      if (now >= shown_at_ + static_cast<uint32_t>(every_)) next_slide(now);
+    }
     int y = 0;
     shown_ = 0;
     for (int i = 0; i < rows_; ++i) {
@@ -150,14 +159,19 @@ class StoriesTile : public tessera::Tile {
       }
       const Story &s = stories_[at];
       place(r, y, lines);
+      // A new story on a slide comes in softly: LVGL's own fade of the two labels, as a page's parts fade in.
+      if (slideshow_ && fade_) {
+        lv_obj_fade_in(r.title, 400, 0);
+        lv_obj_fade_in(r.meta, 400, 0);
+      }
       ui::set_text(r.title, s.title);
-      std::string meta = age(s.at, now);
-      if (s.source[0]) meta += meta.empty() ? std::string(s.source) : std::string(" · ") + s.source;
+      std::string meta = meta_of(s, now);
       if (i == 0 && stale_) meta = plugin_->text("old");
       ui::set_text(r.meta, meta);
       y += lines * title_h_ + meta_h_ + gap_;
       ++shown_;
     }
+    fade_ = false;
   }
 
   void on_theme() override {
@@ -168,8 +182,14 @@ class StoriesTile : public tessera::Tile {
     ui::set_color(message_, theme::MUTED);
   }
 
-  // The next page of stories; back to the first after the last.
+  // The next page of stories; back to the first after the last. A slideshow's tile may read the story instead.
   void on_tap() override {
+    if (slideshow_ && start_ < stories_.size() && read(stories_[start_])) return;
+    if (slideshow_) {
+      next_slide(tessera::epoch());
+      tessera::refresh();
+      return;
+    }
     if (shown_ && stories_.size() > shown_) {
       start_ += shown_;
       if (start_ >= stories_.size()) start_ = 0;
@@ -185,13 +205,31 @@ class StoriesTile : public tessera::Tile {
     std::stable_sort(stories_.begin(), stories_.end(), [](const Story &a, const Story &b) { return a.at > b.at; });
   }
 
-  void add_story(const char *title, const char *source, uint32_t at) {
+  // Open what a tap on the slideshow means for this story; false to go on to the next one.
+  virtual bool read(const Story &story) { return false; }
+
+  void next_slide(uint32_t now) {
+    if (stories_.empty()) return;
+    start_ = (start_ + 1) % stories_.size();
+    shown_at_ = now;
+    fade_ = true;
+  }
+
+  void add_story(const char *title, const char *source, uint32_t at, int index = 0) {
     if (!title || !title[0]) return;
     Story s{};
+    s.index = index;
     copy_text(s.title, sizeof s.title, title);
     copy_text(s.source, sizeof s.source, source);
     s.at = at;
     stories_.push_back(s);
+  }
+
+  // The line under a headline: how long ago, and where it came from.
+  std::string meta_of(const Story &s, uint32_t now = tessera::epoch()) const {
+    std::string meta = age(s.at, now);
+    if (s.source[0]) meta += meta.empty() ? std::string(s.source) : std::string(" \u00B7 ") + s.source;
+    return meta;
   }
 
   // How long ago, in the screen's words; "" without a time or a clock.
@@ -237,10 +275,12 @@ class StoriesTile : public tessera::Tile {
     return s.lines;
   }
 
-  const tessera::Plugin *plugin_;
+  RssReader *plugin_;
   int width_ = 0, height_ = 0, gap_ = 0, title_h_ = 0, meta_h_ = 0, rows_ = 1, max_lines_ = 2;
   size_t start_ = 0, shown_ = 0;
-  bool stale_ = false, roll_ = false;
+  bool stale_ = false, roll_ = false, slideshow_ = false, fade_ = false;
+  int every_ = 10;
+  uint32_t shown_at_ = 0;
   Row row_[kMaxRows];
   lv_obj_t *message_{};
   tessera::List<Story> stories_;
@@ -287,6 +327,11 @@ class EntityTile : public StoriesTile {
  public:
   using StoriesTile::StoriesTile;
 
+  void create(const tessera::TileContext &c) override {
+    StoriesTile::create(c);
+    copy_text(entity_, sizeof entity_, c.entity);
+  }
+
   void on_state(JsonObjectConst data) override {
     stories_.clear();
     copy_text(wait_, sizeof wait_, data["wait"] | "");
@@ -295,7 +340,7 @@ class EntityTile : public StoriesTile {
     JsonObjectConst attributes = data["attributes"];
     static const char *const kTitles[] = {"t0", "t1", "t2", "t3", "t4", "t5"};
     static const char *const kTimes[] = {"p0", "p1", "p2", "p3", "p4", "p5"};
-    for (int i = 0; i < 6; ++i) add_story(attributes[kTitles[i]] | "", name, attributes[kTimes[i]] | 0u);
+    for (int i = 0; i < 6; ++i) add_story(attributes[kTitles[i]] | "", name, attributes[kTimes[i]] | 0u, i);
     if (stories_.empty()) add_story(attributes["title"] | "", name, parse_iso(data["state"] | ""));
     // A text sensor whose state is the headline (a template sensor of the newest story): its state comes whole up to
     // 160 bytes, where a field or an attribute stops at 48. Not a Feedparser sensor's count, not a time.
@@ -311,6 +356,13 @@ class EntityTile : public StoriesTile {
     return stories_.empty() ? "none" : nullptr;
   }
 
+  // A tap on the slideshow: the story's summary, from the script of the README, in a popup.
+  bool read(const Story &story) override {
+    if (!entity_[0]) return false;
+    plugin_->read_story(entity_, story.index, story.title, meta_of(story));
+    return true;
+  }
+
  private:
   static bool headline_state(const char *state) {
     if (!state[0] || !strcmp(state, "unknown") || !strcmp(state, "unavailable") || parse_iso(state)) return false;
@@ -321,7 +373,120 @@ class EntityTile : public StoriesTile {
 
   bool has_entity_ = false;
   char wait_[16]{};
+  char entity_[96]{};
 };
+
+// The popup a tap on a slideshow opens: the headline, its age and source, and the summary Home Assistant's script
+// answers, in as many lines as the glass gives it. Laid out from the top; the card follows.
+class StoryPopup : public tessera::Popup {
+ public:
+  StoryPopup(RssReader *plugin, const char *title, const std::string &meta) : plugin_(plugin) {
+    copy_text(title_text_, sizeof title_text_, title);
+    copy_text(meta_text_, sizeof meta_text_, meta.c_str());
+  }
+  ~StoryPopup() override { plugin_->popup_gone(this); }
+
+  void open(const tessera::PopupContext &c) override {
+    width_ = c.width;
+    height_ = c.height;
+    title_ = ui::text(c.parent, Font::TITLE, theme::INK);
+    meta_ = ui::label(c.parent, Font::BODY, theme::MUTED);
+    summary_ = ui::text(c.parent, Font::BODY, theme::INK_SOFT);
+    // The headline keeps clear of the close key on its first line, so it keeps clear on every line.
+    const int title_w = std::max(1, width_ - c.corner);
+    const int title_h = text_height(title_text_, Font::TITLE, title_w, 4);
+    lv_obj_set_size(title_, title_w, title_h);
+    lv_obj_set_pos(title_, 0, 0);
+    ui::set_text(title_, title_text_);
+    meta_y_ = title_h;
+    lv_obj_set_size(meta_, width_, ui::line_height(Font::BODY));
+    lv_obj_set_pos(meta_, 0, meta_y_);
+    ui::set_text(meta_, meta_text_);
+    if (!meta_text_[0]) lv_obj_add_flag(meta_, LV_OBJ_FLAG_HIDDEN);
+    summary_y_ = meta_y_ + (meta_text_[0] ? ui::line_height(Font::BODY) : 0) + ui::px(8);
+    show_summary(plugin_->text("summary_loading"), theme::MUTED);
+  }
+
+  // What the script answered: the summary in pieces of a few letters (each text of an answer stops at 48 bytes), or
+  // nothing.
+  void answered(JsonObjectConst message) {
+    JsonVariantConst result = message["result"];
+    JsonArrayConst parts = result["parts"];
+    if (parts.isNull()) parts = result["response"]["parts"];
+    std::string text;
+    for (JsonVariantConst part : parts) {
+      if (text.size() > 600) break;
+      text += part | "";
+    }
+    if (!(message["ok"] | false)) show_summary(plugin_->text("summary_missing"), theme::MUTED);
+    else if (text.empty()) show_summary(plugin_->text("summary_none"), theme::MUTED);
+    else show_summary(text, theme::INK_SOFT);
+  }
+
+  void on_theme() override {
+    ui::set_color(title_, theme::INK);
+    ui::set_color(meta_, theme::MUTED);
+    ui::set_color(summary_, summary_role_);
+  }
+
+  void on_tap() override { tessera::close_popup(plugin_); }
+
+ private:
+  static int text_height(const char *text, Font font, int width, int most_lines) {
+    const int line = ui::line_height(font);
+    int lines = 1;
+    if (const lv_font_t *face = ui::font(font)) {
+      lv_point_t size;
+      lv_text_get_size(&size, text, face, 0, 0, width, LV_TEXT_FLAG_NONE);
+      lines = std::max(1, static_cast<int>(size.y / std::max(1, static_cast<int>(lv_font_get_line_height(face)))));
+    }
+    return std::min(lines, most_lines) * line;
+  }
+
+  void show_summary(const std::string &text, theme::Role role) {
+    summary_role_ = role;
+    ui::set_color(summary_, role);
+    const int line = ui::line_height(Font::BODY);
+    const int room = std::max(line, (height_ - summary_y_) / line * line);
+    const int h = std::min(room, text_height(text.c_str(), Font::BODY, width_, 40));
+    lv_obj_set_size(summary_, width_, h);
+    lv_obj_set_pos(summary_, 0, summary_y_);
+    ui::set_text(summary_, text);
+  }
+
+  RssReader *plugin_;
+  char title_text_[164];
+  char meta_text_[112];
+  int width_ = 0, height_ = 0, meta_y_ = 0, summary_y_ = 0;
+  theme::Role summary_role_ = theme::MUTED;
+  lv_obj_t *title_{}, *meta_{}, *summary_{};
+};
+
+void RssReader::read_story(const char *entity, int index, const char *title, const std::string &meta) {
+  JsonDocument request;
+  request["ask"] = "call_service:script.rss_reader_summary";
+  request["data"]["feed"] = entity;
+  request["data"]["index"] = index;
+  StoryPopup *made = nullptr;
+  tessera::show_popup(this, [&]() { return made = new StoryPopup(this, title, meta); }, tessera::PopupWidth::WIDE);
+  popup_ = made;
+  asked_ = tessera::send(this, request.as<JsonObjectConst>());
+  if (!asked_ && popup_) {
+    JsonDocument failed;
+    failed["ok"] = false;
+    popup_->answered(failed.as<JsonObjectConst>());
+  }
+}
+
+void RssReader::on_message(JsonObjectConst message) {
+  if (!popup_ || !asked_ || (message["re"] | 0u) != asked_) return;
+  popup_->answered(message);
+  tessera::refresh();
+}
+
+void RssReader::popup_gone(StoryPopup *popup) {
+  if (popup_ == popup) popup_ = nullptr;
+}
 
 void RssReader::setup() {
   add_tile("headlines", [this]() { return new HeadlinesTile(this); });
