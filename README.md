@@ -1,6 +1,6 @@
 # RSS reader
 
-> Needs Tessera 0.4.98 (screen firmware 0.61.0) or newer.
+> Needs Tessera 0.4.113 (screen firmware 0.72.0) or newer.
 
 The newest headlines of your news feeds on a tile, newest first, with how long ago each story came out and where it
 came from. Two tiles:
@@ -25,8 +25,8 @@ came from. Two tiles:
 - **Rows:** each story is a headline with a line under it: how long ago it came out, and the feed it came from. A wide
   tile gives each headline one line, a narrow one two; a single cell shows one story.
 - **Roll a long headline:** turn it on in the tile's settings to keep each headline on one line. One too wide for
-  it rolls by, round and round, and stands still when it fits; more stories fit on the tile. Off, a headline wraps
-  onto a second line. On an e-paper screen it ends in dots instead.
+  it rolls by as Tessera's own long names do, and stands still when it fits; more stories fit on the tile. The two
+  newest roll, the others end in dots. Off, a headline wraps onto a second line. On an e-paper screen it ends in dots.
 - **Style:** a list, or a slideshow of one story at a time ([Slideshow, and the summary on a tap](#slideshow-and-the-summary-on-a-tap)).
 - **Tap the tile** for the next page of stories (on a slideshow from Home Assistant: the story's summary). After the last page it starts again at the newest.
 - **How fresh:** the Headlines tile asks for its feeds every 30 minutes. When a feed did not answer, the tile keeps

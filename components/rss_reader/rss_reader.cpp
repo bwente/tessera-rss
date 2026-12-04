@@ -102,22 +102,12 @@ class StoriesTile : public tessera::Tile {
     rows_ = slideshow_ ? 1 : std::max(1, std::min(kMaxRows, (height_ + gap_) / (title_h_ + meta_h_ + gap_)));
     for (int i = 0; i < rows_; ++i) {
       Row &r = row_[i];
-      r.title = ui::text(c.parent, font_, theme::INK);
-      // LVGL's own circular scroll: it rolls only a text wider than its label, and the core cuts it with dots on a
-      // still glass (e-paper).
+      // Roll: one line each, and the screen's own marquee on the two newest (a line that rolls is drawn again in every
+      // frame, so not every row of a list); the rest end in dots. On e-paper they all end in dots.
+      r.title = roll_ ? ui::label(c.parent, font_, theme::INK) : ui::text(c.parent, font_, theme::INK);
       if (roll_) {
-        // A pause to read the start before it rolls, and again each round, at the pace of Tessera's media titles.
-        static const lv_anim_t timing = []() {
-          lv_anim_t a;
-          lv_anim_init(&a);
-          lv_anim_set_delay(&a, 1400);
-          lv_anim_set_repeat_delay(&a, 1800);
-          lv_anim_set_repeat_count(&a, LV_ANIM_REPEAT_INFINITE);
-          return a;
-        }();
-        lv_obj_set_style_anim(r.title, &timing, 0);
-        lv_obj_set_style_anim_duration(r.title, lv_anim_speed(ui::px(24)), 0);
-        lv_label_set_long_mode(r.title, LV_LABEL_LONG_MODE_SCROLL_CIRCULAR);
+        lv_obj_set_width(r.title, width_);
+        if (i < 2) ui::marquee(r.title);
       }
       r.meta = ui::label(c.parent, Font::BODY, theme::MUTED);
       lv_obj_set_width(r.meta, width_);

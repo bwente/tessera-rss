@@ -28,7 +28,7 @@
     "tile_entity": "Headlines from Home Assistant",
     "tile_entity_example": "The newest stories of a feed sensor",
     "roll": "Roll a long headline",
-    "roll_hint": "For the list: a headline too wide for its line rolls by, round and round, and stands still when it fits. Off, it wraps or ends in dots.",
+    "roll_hint": "For the list: a headline too wide for its line rolls by (the two newest), and stands still when it fits. Off, it wraps or ends in dots.",
     "style": "Style",
     "style_hint": "A list of stories, or a slideshow of one story at a time. On the tile from Home Assistant, a tap on the slideshow shows the story's summary.",
     "style_list": "List",

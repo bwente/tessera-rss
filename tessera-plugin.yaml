@@ -3,8 +3,8 @@
 # (a Feedparser sensor, or the built-in Feed Reader's event entity). Every field: docs/MANIFEST.md.
 id: rss_reader
 version: 0.1.0
-# 0.27 for twelve fields in a map (the entity tile's six titles and six times).
-api: "0.27"
+# 0.30 for ui::marquee (a long headline rolls by); 0.27 brought twelve fields in a map (six titles, six times).
+api: "0.30"
 icon: script-text
 maintainer: bwente
 license: MIT

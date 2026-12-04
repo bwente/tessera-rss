@@ -5,7 +5,8 @@
   Home Assistant** tile for a Feedparser sensor or a Feed Reader event entity.
 - Stories show newest first, with how long ago each came out and where it came from. Tap the tile for the next page.
 - **Roll a long headline**, a setting on both tiles: each headline on one line, and one too wide for it rolls by,
-  as Tessera's own tiles roll a long name. Off, headlines wrap.
+  with Tessera's own marquee (plugin API 0.30, Tessera 0.4.113): the two newest roll, the rest end in dots. Off,
+  headlines wrap.
 - **Style: Slideshow**, one story at a time, the next every few seconds. On the tile from Home Assistant a tap shows
   the story's summary, from a script you add once (the README has it). The popup closes by itself after 15 to 45
   seconds, by the summary's length.
