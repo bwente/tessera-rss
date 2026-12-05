@@ -213,14 +213,40 @@ class StoriesTile : public tessera::Tile {
     fade_ = true;
   }
 
-  void add_story(const char *title, const char *source, uint32_t at, int index = 0) {
+  // `cap`: the most bytes the app sends of this text (48 for a field or an attribute, 160 for a sensor's state). A
+  // headline that long was cut by the app, likely in the middle of a word: it ends at its last whole word, with dots.
+  void add_story(const char *title, const char *source, uint32_t at, int index = 0, size_t cap = 48) {
     if (!title || !title[0]) return;
     Story s{};
     s.index = index;
     copy_text(s.title, sizeof s.title, title);
+    mark_cut(s.title, sizeof s.title, cap);
     copy_text(s.source, sizeof s.source, source);
     s.at = at;
     stories_.push_back(s);
+  }
+
+  // A text the app cut at `cap` bytes (one byte less when a letter of several bytes did not fit) ends at its last
+  // whole word, without the comma or colon before it, and then an ellipsis (a glyph of every Tessera font). A text with
+  // no space in its second half loses only its last letter, which may be half of one.
+  static void mark_cut(char *text, size_t size, size_t cap) {
+    size_t n = strlen(text);
+    if (n + 1 < cap) return;
+    bool word = false;
+    for (size_t i = n; i > n / 2; --i)
+      if (text[i - 1] == ' ') {
+        n = i - 1;
+        word = true;
+        break;
+      }
+    if (!word) {
+      // No word to end at: drop the last letter, which may be half of one, so no broken letter shows.
+      while (n > 0 && (static_cast<unsigned char>(text[n - 1]) & 0xC0) == 0x80) --n;
+      if (n > 0) --n;
+    }
+    while (n > 0 && strchr(" ,;:-", text[n - 1])) --n;
+    if (n + 4 > size) n = size - 4;
+    memcpy(text + n, "\u2026", 4);
   }
 
   // The line under a headline: how long ago, and where it came from.
@@ -367,7 +393,7 @@ class EntityTile : public StoriesTile {
     // A text sensor whose state is the headline (a template sensor of the newest story): its state comes whole up to
     // 160 bytes, where a field or an attribute stops at 48. Not a Feedparser sensor's count, not a time.
     const char *state = data["state"] | "";
-    if (stories_.empty() && headline_state(state)) add_story(state, name, 0);
+    if (stories_.empty() && headline_state(state)) add_story(state, name, 0, 0, 160);
     sort_stories();
   }
 
