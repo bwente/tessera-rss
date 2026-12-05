@@ -91,6 +91,7 @@ class StoriesTile : public tessera::Tile {
     every_ = std::max(3, std::min(120, static_cast<int>(c.options["every"] | 10)));
     if (slideshow_ && (height_ - meta_h_) / ui::line_height(Font::HEADLINE) >= 3) font_ = Font::HEADLINE;
     title_h_ = ui::line_height(font_);
+    slide_font_ = font_;
     // Roll: every headline on one line, and one too long for it rolls by, as Tessera's own media titles do.
     roll_ = !slideshow_ && (c.options["roll"] | false);
     // A wide tile gives each headline one line, a narrow one up to two.
@@ -137,7 +138,9 @@ class StoriesTile : public tessera::Tile {
       const size_t at = start_ + i;
       int lines = 0;
       if (at < count) {
-        lines = roll_ ? 1 : std::min(max_lines_, measure(stories_[at]));
+        // A slideshow's headline takes the largest words in which it fits whole, and ends in dots only in the smallest.
+        if (slideshow_) lines = fit_slide(r, stories_[at]);
+        else lines = roll_ ? 1 : std::min(max_lines_, measure(stories_[at]));
         // The first story always shows, over the lines the tile has; a later one only when it fits whole.
         if (i == 0) lines = std::max(1, std::min(lines, (height_ - meta_h_) / title_h_));
         else if (y + lines * title_h_ + meta_h_ > height_) lines = 0;
@@ -258,23 +261,46 @@ class StoriesTile : public tessera::Tile {
 
   // How many lines a story's headline takes at the tile's width, measured once.
   int measure(Story &s) const {
-    if (!s.lines) {
-      const lv_font_t *face = ui::font(font_);
-      s.lines = 1;
-      if (face) {
-        lv_point_t size;
-        lv_text_get_size(&size, s.title, face, 0, 0, width_, LV_TEXT_FLAG_NONE);
-        s.lines = std::max(1, static_cast<int>(size.y / std::max(1, static_cast<int>(lv_font_get_line_height(face)))));
-      }
-    }
+    if (!s.lines) s.lines = lines_of(s.title, font_);
     return s.lines;
+  }
+
+  // How many lines a text takes at the tile's width in a font.
+  int lines_of(const char *text, Font font) const {
+    const lv_font_t *face = ui::font(font);
+    if (!face) return 1;
+    lv_point_t size;
+    lv_text_get_size(&size, text, face, 0, 0, width_, LV_TEXT_FLAG_NONE);
+    return std::max(1, static_cast<int>(size.y / std::max(1, static_cast<int>(lv_font_get_line_height(face)))));
+  }
+
+  // A slide's headline in the largest of the tile's fonts in which it fits whole over the room the tile has, so a long
+  // one is not cut; the smallest when none does, and then it ends in dots. Sets the row's font and line height.
+  int fit_slide(Row &r, const Story &s) {
+    const Font fonts[] = {Font::HEADLINE, Font::TITLE, Font::BODY_LARGE};
+    Font chosen = Font::BODY_LARGE;
+    int lines = 1;
+    for (Font f : fonts) {
+      if (f == Font::HEADLINE && font_ != Font::HEADLINE) continue;  // the large words only where three lines fit
+      const int room = std::max(1, (height_ - meta_h_) / ui::line_height(f));
+      lines = std::min(room, lines_of(s.title, f));
+      chosen = f;
+      if (lines_of(s.title, f) <= room) break;
+    }
+    if (chosen != slide_font_) {
+      slide_font_ = chosen;
+      ui::set_font(r.title, chosen);
+      title_h_ = ui::line_height(chosen);
+      r.y = -1;  // laid out again for the new line height
+    }
+    return lines;
   }
 
   RssReader *plugin_;
   int width_ = 0, height_ = 0, gap_ = 0, title_h_ = 0, meta_h_ = 0, rows_ = 1, max_lines_ = 2;
   size_t start_ = 0, shown_ = 0;
   bool stale_ = false, roll_ = false, slideshow_ = false, fade_ = false;
-  Font font_ = Font::TITLE;
+  Font font_ = Font::TITLE, slide_font_ = Font::TITLE;
   int every_ = 10;
   uint32_t shown_at_ = 0;
   Row row_[kMaxRows];
