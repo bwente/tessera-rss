@@ -12,6 +12,8 @@ tiles:
     options:
       feeds: ["https://feeds.harborview-times.com/rss/top.xml", "https://www.northfield-gazette.com/feed",
               "https://rss.lakeside-courier.org/news.xml"]
+    # A few of its sizes: the bench has eight pages, and the tiles below need room on them too.
+    sizes: [1x1, 2x1, 2x2, 1x3, 3x4]
     data:
       items:
         - { title: "Council approves the new riverside bike path after a two-year debate over parking and trees", src: "https://feeds.harborview-times.com/rss/top.xml", at: "{epoch-12m}", text: "Work on the path starts in March. It runs from the old mill to the harbor and closes one lane of Mill Road." }
@@ -29,22 +31,21 @@ tiles:
     then: [[0.01, 0.99]]
     options: { roll: true }
     entity: sensor.northfield_gazette
-    # The same rows as above: three sizes leave room on the bench's pages for the tiles below.
-    sizes: [1x1, 2x2, 1x3]
+    sizes: [2x2]
 
   # One feed through the fetch's own map, from rss2json's answer.
   - tile: headlines
     name: Courier
     then: [[0.01, 0.99]]
     options: { feeds: ["https://rss.lakeside-courier.org/news.xml"] }
-    sizes: [2x2, 1x1]
+    sizes: [1x1]
 
   # A Feed Reader event entity: only its newest story.
   - tile: entity
     name: Courier
     then: [[0.01, 0.99]]
     entity: event.lakeside_courier
-    sizes: [2x1, 1x1]
+    sizes: [2x1]
 
   # A slideshow of the Feedparser sensor: one story at a time; a tap shows its summary from the script.
   - tile: entity
