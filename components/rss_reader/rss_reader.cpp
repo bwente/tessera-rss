@@ -586,11 +586,13 @@ class StoryPopup : public tessera::Popup {
 
   void open(const tessera::PopupContext &c) override {
     height_ = c.height;
-    // Every line keeps clear of the close key, as the words pass beside it when they scroll.
-    text_w_ = std::max(1, c.width - c.corner);
+    // The room keeps clear of the close key: it lies over the key and would take its taps. The words leave its last
+    // pixels to the bar that shows how far it is scrolled.
+    const int room_w = std::max(1, c.width - c.corner);
+    text_w_ = std::max(1, room_w - ui::px(8));
     room_ = ui::scroller(c.parent);
     lv_obj_set_pos(room_, 0, 0);
-    lv_obj_set_size(room_, c.width, height_);
+    lv_obj_set_size(room_, room_w, height_);
     int y = 0;
     title_ = words(title_text_, Font::HEADLINE, theme::INK, y);
     // The large words where they keep the headline to three lines, else a card's name.
