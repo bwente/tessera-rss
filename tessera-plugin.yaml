@@ -3,8 +3,8 @@
 # (a Feedparser sensor, or the built-in Feed Reader's event entity). Every field: docs/MANIFEST.md.
 id: rss_reader
 version: 0.1.0
-# 0.30 for ui::marquee (a long headline rolls by); 0.27 brought twelve fields in a map (six titles, six times).
-api: "0.30"
+# 0.36: headlines and summaries longer than 48 bytes (`most`), a popup to read, arrows under a list, the sidebar.
+api: "0.36"
 icon: script-text
 maintainer: bwente
 license: MIT
@@ -13,25 +13,25 @@ topics: [news]
 requires:
   esphome: 2026.6.2
 boards: any
-flash_kb: 10
+flash_kb: 14
 
 permissions:
   network: [api.rss2json.com]
-  # The summary a tap on a slideshow of a feed sensor shows: a script of Home Assistant the README gives, which answers
-  # it in pieces (each text of an answer stops at 48 bytes).
+  # The summary a tap on a story of a Feedparser sensor shows: a script of Home Assistant the README gives.
   ha_commands: ["call_service:script.rss_reader_summary"]
 attributes: [cloud]
 privacy: https://github.com/bwente/tessera-rss#privacy
 
 tiles:
-  # Feeds from the internet: up to eight feed addresses, their stories together, newest first. A tap shows the next
-  # page of headlines.
+  # Feeds from the internet: up to eight feed addresses, their stories together, newest first. A tap on a story
+  # opens it with its summary.
   - id: headlines
     name: tile_headlines
     icon: script-text
-    sizes: { min: 1x1, max: 4x4 }
-    # Up to eight rows of two labels, two labels for a message, and twelve stories of about 110 bytes.
-    memory: 2400
+    places: [grid, column]
+    sizes: { min: 1x1, max: 4x6 }
+    # Up to eight rows of three parts, the arrows, a message, and the stories: the app sends at most 2.6 KB of them.
+    memory: 5000
     data: headlines
     example: tile_headlines_example
     preview: { title: "{title}" }
@@ -43,27 +43,27 @@ tiles:
       - { id: roll, kind: toggle, default: false, label: roll, hint: roll_hint }
 
   # A feed Home Assistant reads: a Feedparser sensor (its stories in the attribute `entries`) or a Feed Reader event
-  # entity (only its newest story, in `title`, and the moment of it as the state).
+  # entity (only its newest story: its title, its description, and the moment of it as the state).
   - id: entity
     name: tile_entity
     icon: script-text
-    sizes: { min: 1x1, max: 4x4 }
-    memory: 2400
+    places: [grid, column]
+    sizes: { min: 1x1, max: 4x6 }
+    memory: 5000
     domains: [sensor, event]
-    attributes: [title]
     fields:
-      t0: "entries[0].title"
-      t1: "entries[1].title"
-      t2: "entries[2].title"
-      t3: "entries[3].title"
-      t4: "entries[4].title"
-      t5: "entries[5].title"
+      t0: { path: "entries[0].title", most: 160 }
+      t1: { path: "entries[1].title", most: 160 }
+      t2: { path: "entries[2].title", most: 160 }
+      t3: { path: "entries[3].title", most: 160 }
+      t4: { path: "entries[4].title", most: 160 }
       p0: { path: "entries[0].published", as: epoch, tz: UTC }
       p1: { path: "entries[1].published", as: epoch, tz: UTC }
       p2: { path: "entries[2].published", as: epoch, tz: UTC }
       p3: { path: "entries[3].published", as: epoch, tz: UTC }
       p4: { path: "entries[4].published", as: epoch, tz: UTC }
-      p5: { path: "entries[5].published", as: epoch, tz: UTC }
+      headline: { path: title, most: 160 }
+      about: { path: description, most: 400 }
     example: tile_entity_example
     options:
       - { id: style, kind: choice, default: list, label: style, hint: style_hint,
@@ -74,7 +74,8 @@ tiles:
 
 fetch:
   # One ask per feed address. rss2json answers with the feed's stories; their times are UTC without a zone. The app
-  # puts the stories of every feed together, newest first, and sends twelve.
+  # puts the stories of every feed together, newest first, and sends up to twelve: as many as fit
+  # 2.6 KB with the start of their summaries (seven or so).
   - id: headlines
     each: feeds
     url: https://api.rss2json.com/v1/api.json?rss_url={feeds}
@@ -82,8 +83,22 @@ fetch:
     map:
       items: "$.items[*]"
       fields:
-        title: title
+        title: { path: title, most: 160 }
+        text: { path: description, most: 200 }
         at: { path: pubDate, as: epoch, tz: UTC }
         src: { each: value }
       sort: -at
       limit: 12
+
+answers:
+  # The script's summary, in eight parts of 130 letters: 400 bytes hold them in any script.
+  - command: call_service:script.rss_reader_summary
+    fields:
+      s0: { path: "parts[0]", most: 400 }
+      s1: { path: "parts[1]", most: 400 }
+      s2: { path: "parts[2]", most: 400 }
+      s3: { path: "parts[3]", most: 400 }
+      s4: { path: "parts[4]", most: 400 }
+      s5: { path: "parts[5]", most: 400 }
+      s6: { path: "parts[6]", most: 400 }
+      s7: { path: "parts[7]", most: 400 }
